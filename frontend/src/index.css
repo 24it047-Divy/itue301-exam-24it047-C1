@@ -365,3 +365,94 @@ select {
   border: 1px dashed #cbd5e1;
   border-radius: 0.75rem;
 }
+
+.brand-link {
+  text-decoration: none;
+}
+
+.nav-links {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.nav-link {
+  text-decoration: none;
+  color: #334155;
+  font-size: 0.9rem;
+  font-weight: 600;
+  padding: 0.45rem 0.85rem;
+  border-radius: 0.5rem;
+  border: 1px solid transparent;
+}
+
+.nav-link:hover {
+  background: #f1f5f9;
+}
+
+.nav-link.active {
+  background: #0f766e;
+  color: #ffffff;
+}
+
+.nav-btn {
+  text-decoration: none;
+  display: inline-block;
+}
+
+.user-chip {
+  font-size: 0.85rem;
+  color: #334155;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.role-tag {
+  font-size: 0.72rem;
+  text-transform: uppercase;
+  background: #e2e8f0;
+  color: #0f172a;
+  padding: 0.15rem 0.45rem;
+  border-radius: 0.35rem;
+}
+
+.apt-badges-top {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  margin-bottom: 0.2rem;
+}
+
+.video-tag {
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  background: #e0e7ff;
+  color: #3730a3;
+  padding: 0.12rem 0.45rem;
+  border-radius: 0.35rem;
+}
+
+.capitalize {
+  text-transform: capitalize;
+}
+
+.fee-summary {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  background: #f0fdfa;
+  border: 1px solid #99f6e4;
+  border-radius: 0.65rem;
+  padding: 0.85rem 1rem;
+}
+
+.fee-total {
+  font-size: 1.05rem;
+  font-weight: 700;
+  color: #0f766e;
+}

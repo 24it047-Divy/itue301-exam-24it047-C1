@@ -1,5 +1,6 @@
 import { Router } from "express";
 import Doctor from "../models/Doctor.js";
+import { doctorsCache } from "../config/cache.js";
 import { authGuard } from "../middleware/authGuard.js";
 import { authorize } from "../middleware/authorize.js";
 
@@ -8,17 +9,29 @@ const router = Router();
 router.get("/", async (req, res, next) => {
   try {
     const { specialty, available } = req.query;
+    const normalizedSpecialty =
+      typeof specialty === "string" && specialty.trim() ? specialty.trim().toLowerCase() : "all";
+    const normalizedAvailable =
+      available === "true" || available === "false" ? available : "all";
+    const cacheKey = `doctors:${normalizedSpecialty}:${normalizedAvailable}`;
+
+    const cached = doctorsCache.get(cacheKey);
+    if (cached !== undefined) {
+      res.set("X-Cache", "HIT");
+      return res.status(200).json({ doctors: cached });
+    }
+
     const filter = {};
-
-    if (typeof specialty === "string" && specialty.trim()) {
-      filter.specialty = new RegExp(`^${specialty.trim()}$`, "i");
+    if (normalizedSpecialty !== "all") {
+      filter.specialty = new RegExp(`^${normalizedSpecialty}$`, "i");
+    }
+    if (normalizedAvailable !== "all") {
+      filter.isAvailable = normalizedAvailable === "true";
     }
 
-    if (available === "true" || available === "false") {
-      filter.isAvailable = available === "true";
-    }
-
-    const doctors = await Doctor.find(filter).sort({ name: 1 });
+    const doctors = await Doctor.find(filter).sort({ name: 1 }).lean();
+    doctorsCache.set(cacheKey, doctors);
+    res.set("X-Cache", "MISS");
     return res.status(200).json({ doctors });
   } catch (err) {
     return next(err);
@@ -58,6 +71,9 @@ router.patch("/:id", authGuard, authorize("doctor", "admin"), async (req, res, n
 
     Object.assign(doctor, updates);
     await doctor.save();
+
+    // Invalidate doctor list cache whenever doctor profile/availability changes.
+    doctorsCache.flushAll();
 
     return res.status(200).json({ doctor });
   } catch (err) {

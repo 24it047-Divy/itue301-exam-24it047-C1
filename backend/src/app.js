@@ -5,6 +5,9 @@ import doctorRoutes from "./routes/doctorRoutes.js";
 import appointmentRoutes from "./routes/appointmentRoutes.js";
 import { requestLogger } from "./middleware/requestLogger.js";
 import { errorHandler, notFoundHandler } from "./middleware/errorHandler.js";
+import { registerReminderListener } from "./events/reminderListener.js";
+
+registerReminderListener();
 
 const app = express();
 

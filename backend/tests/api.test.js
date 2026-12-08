@@ -4,6 +4,7 @@ import mongoose from "mongoose";
 import jwt from "jsonwebtoken";
 import app from "../src/app.js";
 import { connectDB } from "../src/config/db.js";
+import { doctorsCache } from "../src/config/cache.js";
 import { seedDatabase } from "../src/data/seed.js";
 import Appointment from "../src/models/Appointment.js";
 import Doctor from "../src/models/Doctor.js";
@@ -29,7 +30,7 @@ async function request(path, options = {}) {
     },
   });
   const data = await res.json();
-  return { status: res.status, data };
+  return { status: res.status, data, headers: res.headers };
 }
 
 before(async () => {
@@ -261,5 +262,49 @@ describe("MediSlot MongoDB & Mongoose APIs", () => {
       body: JSON.stringify({ status: "checked-in" }),
     });
     assert.equal(backwardRes.status, 400);
+  });
+
+  it("GET /api/v1/doctors sets X-Cache MISS/HIT and invalidates on PATCH /api/v1/doctors/:id", async () => {
+    doctorsCache.flushAll();
+
+    const miss1 = await request("/api/v1/doctors");
+    assert.equal(miss1.status, 200);
+    assert.equal(miss1.headers.get("x-cache"), "MISS");
+
+    const hit1 = await request("/api/v1/doctors");
+    assert.equal(hit1.status, 200);
+    assert.equal(hit1.headers.get("x-cache"), "HIT");
+
+    const patchRes = await request(`/api/v1/doctors/${availableDoctorId}`, {
+      method: "PATCH",
+      headers: { Authorization: `Bearer ${doctorToken}` },
+      body: JSON.stringify({ isAvailable: true }),
+    });
+    assert.equal(patchRes.status, 200);
+
+    const miss2 = await request("/api/v1/doctors");
+    assert.equal(miss2.status, 200);
+    assert.equal(miss2.headers.get("x-cache"), "MISS");
+  });
+
+  it("POST /api/v1/appointments responds immediately without waiting for 2s SMS reminder", async () => {
+    const start = performance.now();
+    const res = await request("/api/v1/appointments", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${patientToken}` },
+      body: JSON.stringify({
+        doctorId: availableDoctorId,
+        date: futureDate,
+        timeSlot: "10:00",
+        consultationType: "in-person",
+      }),
+    });
+    const elapsedMs = performance.now() - start;
+
+    assert.equal(res.status, 201);
+    assert.ok(elapsedMs < 1000, `Expected fast response (<1000ms), got ${elapsedMs}ms`);
+
+    // Wait for the 2-second async SMS reminder to complete before test teardown.
+    await new Promise((r) => setTimeout(r, 2200));
   });
 });

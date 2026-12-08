@@ -2,6 +2,7 @@ import { Router } from "express";
 import crypto from "node:crypto";
 import Appointment, { DOCTOR_STATUS_FLOW } from "../models/Appointment.js";
 import Doctor from "../models/Doctor.js";
+import appointmentEvents from "../events/appointmentEvents.js";
 import { authGuard } from "../middleware/authGuard.js";
 import { authorize } from "../middleware/authorize.js";
 import { validateAppointment } from "../middleware/validateAppointment.js";
@@ -65,6 +66,9 @@ router.post("/", authGuard, authorize("patient"), validateAppointment, async (re
     });
 
     await appointment.populate("doctor", "name email phone specialty consultationFee isAvailable");
+
+    // Emit event asynchronously without blocking the HTTP response.
+    appointmentEvents.emit("appointment-booked", appointment);
 
     return res.status(201).json({ appointment });
   } catch (err) {

@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import { apiRequest } from "../api/client.js";
+import { useAuth } from "../context/AuthContext.jsx";
 
 const NEXT_STATUS = {
   booked: "checked-in",
@@ -7,7 +9,10 @@ const NEXT_STATUS = {
   "in-consultation": "completed",
 };
 
-export default function DoctorPanel({ token, user, onUnauthorized }) {
+export default function DoctorPanel() {
+  const { token, user, logout } = useAuth();
+  const navigate = useNavigate();
+
   const [appointments, setAppointments] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -33,7 +38,8 @@ export default function DoctorPanel({ token, user, onUnauthorized }) {
       .catch((err) => {
         if (err.name === "AbortError") return;
         if (err.status === 401) {
-          onUnauthorized("Session expired or unauthorized. Please log in again.");
+          logout("Session expired or unauthorized. Please log in again.");
+          navigate("/login", { replace: true });
           return;
         }
         setError(err.message);
@@ -43,12 +49,14 @@ export default function DoctorPanel({ token, user, onUnauthorized }) {
       });
 
     return () => controller.abort();
-  }, [token, user?.role, onUnauthorized]);
+  }, [token, user?.role, logout, navigate]);
 
   if (user?.role !== "doctor") {
     return (
       <section className="panel">
-        <div className="alert error">Access Denied: Only accounts with the doctor role can view DoctorPanel.</div>
+        <div className="alert error">
+          Access Denied: Only accounts with the doctor role can view DoctorPanel.
+        </div>
       </section>
     );
   }
@@ -71,7 +79,8 @@ export default function DoctorPanel({ token, user, onUnauthorized }) {
       );
     } catch (err) {
       if (err.status === 401) {
-        onUnauthorized("Session expired or unauthorized. Please log in again.");
+        logout("Session expired or unauthorized. Please log in again.");
+        navigate("/login", { replace: true });
         return;
       }
       setError(err.message);
@@ -106,7 +115,10 @@ export default function DoctorPanel({ token, user, onUnauthorized }) {
               <article key={apt._id} className="apt-card">
                 <div className="apt-card-header">
                   <div>
-                    <span className="apt-no">{apt.appointmentNo}</span>
+                    <div className="apt-badges-top">
+                      <span className="apt-no">{apt.appointmentNo}</span>
+                      {apt.consultationType === "video" && <span className="video-tag">VIDEO</span>}
+                    </div>
                     <h3>{apt.patient?.name || "Patient"}</h3>
                     <p className="muted">{apt.patient?.email || ""}</p>
                   </div>
@@ -124,7 +136,7 @@ export default function DoctorPanel({ token, user, onUnauthorized }) {
                   </div>
                   <div>
                     <dt>Visit Type</dt>
-                    <dd>{apt.consultationType}</dd>
+                    <dd className="capitalize">{apt.consultationType}</dd>
                   </div>
                   <div>
                     <dt>Fee</dt>

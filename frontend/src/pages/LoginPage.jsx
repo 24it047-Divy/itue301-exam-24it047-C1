@@ -1,7 +1,12 @@
 import { useState } from "react";
+import { Navigate, useNavigate } from "react-router-dom";
 import { apiRequest } from "../api/client.js";
+import { useAuth } from "../context/AuthContext.jsx";
 
-export default function AuthForm({ onAuthSuccess, sessionMessage }) {
+export default function LoginPage() {
+  const { isAuthenticated, role, login, sessionMessage } = useAuth();
+  const navigate = useNavigate();
+
   const [mode, setMode] = useState("login");
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
@@ -9,6 +14,10 @@ export default function AuthForm({ onAuthSuccess, sessionMessage }) {
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+
+  if (isAuthenticated) {
+    return <Navigate to={role === "doctor" ? "/doctor" : "/appointments"} replace />;
+  }
 
   async function handleSubmit(e) {
     e.preventDefault();
@@ -23,7 +32,8 @@ export default function AuthForm({ onAuthSuccess, sessionMessage }) {
           : { name, email, password, ...(phone.trim() ? { phone: phone.trim() } : {}) };
 
       const data = await apiRequest(endpoint, { method: "POST", body: payload });
-      onAuthSuccess(data.token, data.user);
+      login(data.token, data.user);
+      navigate(data.user.role === "doctor" ? "/doctor" : "/appointments", { replace: true });
     } catch (err) {
       setError(err.message);
     } finally {
@@ -40,6 +50,13 @@ export default function AuthForm({ onAuthSuccess, sessionMessage }) {
 
   return (
     <section className="panel auth-panel">
+      <div className="panel-header">
+        <div>
+          <h2>{mode === "login" ? "Sign In to MediSlot" : "Patient Registration"}</h2>
+          <p className="muted">Book clinic or video consultations with verified doctors.</p>
+        </div>
+      </div>
+
       <div className="tabs">
         <button
           type="button"
@@ -114,7 +131,7 @@ export default function AuthForm({ onAuthSuccess, sessionMessage }) {
           />
         </label>
 
-        <div className="actions-row">
+        <div className="actions-row full-width">
           <button type="submit" className="btn primary" disabled={loading}>
             {loading ? "Please wait..." : mode === "login" ? "Sign In" : "Create Patient Account"}
           </button>

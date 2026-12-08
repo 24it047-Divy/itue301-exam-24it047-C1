@@ -2,6 +2,17 @@ import bcrypt from "bcryptjs";
 import Doctor from "../models/Doctor.js";
 import User from "../models/User.js";
 
+const ALLOWED_TIME_SLOTS = [
+  "09:00",
+  "09:30",
+  "10:00",
+  "10:30",
+  "11:00",
+  "14:00",
+  "15:00",
+  "16:00",
+];
+
 const SEED_DOCTORS = [
   {
     name: "Dr. Aarav Sharma",
@@ -10,7 +21,7 @@ const SEED_DOCTORS = [
     specialty: "Cardiology",
     experienceYears: 12,
     consultationFee: 500,
-    availableSlots: ["09:00", "09:30", "10:00", "10:30", "11:00"],
+    availableSlots: ALLOWED_TIME_SLOTS,
     isAvailable: true,
   },
   {
@@ -20,7 +31,7 @@ const SEED_DOCTORS = [
     specialty: "Dermatology",
     experienceYears: 8,
     consultationFee: 400,
-    availableSlots: ["14:00", "14:30", "15:00", "15:30", "16:00"],
+    availableSlots: ALLOWED_TIME_SLOTS,
     isAvailable: true,
   },
   {
@@ -30,7 +41,7 @@ const SEED_DOCTORS = [
     specialty: "Pediatrics",
     experienceYears: 10,
     consultationFee: 450,
-    availableSlots: ["10:00", "11:00", "12:00", "16:00"],
+    availableSlots: ALLOWED_TIME_SLOTS,
     isAvailable: false,
   },
 ];

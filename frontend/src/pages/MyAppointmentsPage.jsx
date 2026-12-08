@@ -1,8 +1,13 @@
 import { useEffect, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import { apiRequest } from "../api/client.js";
-import AppointmentCard from "./AppointmentCard.jsx";
+import AppointmentCard from "../components/AppointmentCard.jsx";
+import { useAuth } from "../context/AuthContext.jsx";
 
-export default function MyAppointments({ token, onUnauthorized, refreshTrigger }) {
+export default function MyAppointmentsPage() {
+  const { token, logout } = useAuth();
+  const navigate = useNavigate();
+
   const [appointments, setAppointments] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -25,7 +30,8 @@ export default function MyAppointments({ token, onUnauthorized, refreshTrigger }
       .catch((err) => {
         if (err.name === "AbortError") return;
         if (err.status === 401) {
-          onUnauthorized("Session expired or unauthorized. Please log in again.");
+          logout("Session expired or unauthorized. Please log in again.");
+          navigate("/login", { replace: true });
           return;
         }
         setError(err.message);
@@ -35,7 +41,7 @@ export default function MyAppointments({ token, onUnauthorized, refreshTrigger }
       });
 
     return () => controller.abort();
-  }, [token, onUnauthorized, refreshTrigger]);
+  }, [token, logout, navigate]);
 
   async function handleCancel(appointmentId) {
     setError("");
@@ -55,7 +61,8 @@ export default function MyAppointments({ token, onUnauthorized, refreshTrigger }
       );
     } catch (err) {
       if (err.status === 401) {
-        onUnauthorized("Session expired or unauthorized. Please log in again.");
+        logout("Session expired or unauthorized. Please log in again.");
+        navigate("/login", { replace: true });
         return;
       }
       setError(err.message);

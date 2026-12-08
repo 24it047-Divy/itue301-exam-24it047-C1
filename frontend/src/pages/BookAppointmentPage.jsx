@@ -1,11 +1,28 @@
 import { useEffect, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import { apiRequest } from "../api/client.js";
+import { useAuth } from "../context/AuthContext.jsx";
 
-export default function BookAppointment({ token, onUnauthorized, onBooked }) {
+export const ALLOWED_TIME_SLOTS = [
+  "09:00",
+  "09:30",
+  "10:00",
+  "10:30",
+  "11:00",
+  "14:00",
+  "15:00",
+  "16:00",
+];
+
+export default function BookAppointmentPage() {
+  const { token, logout } = useAuth();
+  const navigate = useNavigate();
+
   const [doctors, setDoctors] = useState([]);
+  const [loadingDoctors, setLoadingDoctors] = useState(true);
   const [doctorId, setDoctorId] = useState("");
   const [date, setDate] = useState(() => new Date().toISOString().slice(0, 10));
-  const [timeSlot, setTimeSlot] = useState("");
+  const [timeSlot, setTimeSlot] = useState(ALLOWED_TIME_SLOTS[0]);
   const [consultationType, setConsultationType] = useState("in-person");
   const [reason, setReason] = useState("");
   const [submitting, setSubmitting] = useState(false);
@@ -13,6 +30,7 @@ export default function BookAppointment({ token, onUnauthorized, onBooked }) {
   const [createdAppointment, setCreatedAppointment] = useState(null);
 
   useEffect(() => {
+    setLoadingDoctors(true);
     apiRequest("/api/v1/doctors")
       .then((data) => {
         const list = data.doctors || [];
@@ -20,25 +38,28 @@ export default function BookAppointment({ token, onUnauthorized, onBooked }) {
         const firstAvailable = list.find((d) => d.isAvailable) || list[0];
         if (firstAvailable) {
           setDoctorId(firstAvailable._id);
-          setTimeSlot(firstAvailable.availableSlots?.[0] || "");
+          setTimeSlot(firstAvailable.availableSlots?.[0] || ALLOWED_TIME_SLOTS[0]);
         }
       })
       .catch((err) => {
         setError(err.message);
+      })
+      .finally(() => {
+        setLoadingDoctors(false);
       });
   }, []);
 
   const selectedDoctor = doctors.find((d) => d._id === doctorId);
-  const estimatedFee = selectedDoctor
-    ? consultationType === "video"
-      ? Math.round(selectedDoctor.consultationFee * 0.8)
-      : selectedDoctor.consultationFee
-    : 0;
+  const baseFee = selectedDoctor ? selectedDoctor.consultationFee : 0;
+  const payableFee =
+    consultationType === "video" ? Math.round(baseFee * 0.8) : baseFee;
 
   function handleDoctorChange(nextDoctorId) {
     setDoctorId(nextDoctorId);
     const doc = doctors.find((d) => d._id === nextDoctorId);
-    setTimeSlot(doc?.availableSlots?.[0] || "");
+    if (doc?.availableSlots?.length) {
+      setTimeSlot(doc.availableSlots[0]);
+    }
   }
 
   async function handleSubmit(e) {
@@ -61,10 +82,10 @@ export default function BookAppointment({ token, onUnauthorized, onBooked }) {
       });
       setCreatedAppointment(data.appointment);
       setReason("");
-      if (onBooked) onBooked();
     } catch (err) {
       if (err.status === 401) {
-        onUnauthorized("Session expired or unauthorized. Please log in again.");
+        logout("Session expired or unauthorized. Please log in again.");
+        navigate("/login", { replace: true });
         return;
       }
       setError(err.message);
@@ -79,24 +100,31 @@ export default function BookAppointment({ token, onUnauthorized, onBooked }) {
         <div>
           <h2>Book Appointment</h2>
           <p className="muted">
-            Select a doctor, UTC date, slot, and visit type. Fee is calculated on the server.
+            Choose your specialist, date, time slot, and visit type. Payable fee updates live.
           </p>
         </div>
       </div>
 
+      {loadingDoctors && <div className="alert info">Loading doctors...</div>}
       {error && <div className="alert error">{error}</div>}
 
       {createdAppointment && (
         <div className="alert success">
-          Appointment booked! <strong>Appointment No: {createdAppointment.appointmentNo}</strong>{" "}
-          (Fee: ₹{createdAppointment.fee}, Status: {createdAppointment.status})
+          Appointment confirmed!{" "}
+          <strong>Appointment No: {createdAppointment.appointmentNo}</strong> (Payable Fee: ₹
+          {createdAppointment.fee}, Status: {createdAppointment.status})
         </div>
       )}
 
       <form onSubmit={handleSubmit} className="form-grid">
         <label className="field">
           <span>Doctor</span>
-          <select value={doctorId} onChange={(e) => handleDoctorChange(e.target.value)} required>
+          <select
+            value={doctorId}
+            onChange={(e) => handleDoctorChange(e.target.value)}
+            required
+            disabled={loadingDoctors}
+          >
             {doctors.map((doc) => (
               <option key={doc._id} value={doc._id}>
                 {doc.name} — {doc.specialty} (₹{doc.consultationFee})
@@ -117,9 +145,9 @@ export default function BookAppointment({ token, onUnauthorized, onBooked }) {
         </label>
 
         <label className="field">
-          <span>Time Slot</span>
+          <span>Time Slot (8 Clinic Slots)</span>
           <select value={timeSlot} onChange={(e) => setTimeSlot(e.target.value)} required>
-            {(selectedDoctor?.availableSlots || []).map((slot) => (
+            {ALLOWED_TIME_SLOTS.map((slot) => (
               <option key={slot} value={slot}>
                 {slot}
               </option>
@@ -133,10 +161,8 @@ export default function BookAppointment({ token, onUnauthorized, onBooked }) {
             value={consultationType}
             onChange={(e) => setConsultationType(e.target.value)}
           >
-            <option value="in-person">In-Person (100% — ₹{selectedDoctor?.consultationFee || 0})</option>
-            <option value="video">
-              Video (80% — ₹{selectedDoctor ? Math.round(selectedDoctor.consultationFee * 0.8) : 0})
-            </option>
+            <option value="in-person">In-Person (100% — ₹{baseFee})</option>
+            <option value="video">Video (80% — ₹{Math.round(baseFee * 0.8)})</option>
           </select>
         </label>
 
@@ -151,9 +177,23 @@ export default function BookAppointment({ token, onUnauthorized, onBooked }) {
           />
         </label>
 
+        <div className="fee-summary full-width">
+          <div>
+            <span className="muted">Consultation Fee: ₹{baseFee}</span>
+            <span className="muted">
+              {consultationType === "video" ? " • Video Discount: 20% off" : " • Standard Clinic Visit"}
+            </span>
+          </div>
+          <div className="fee-total">Payable Fee: ₹{payableFee}</div>
+        </div>
+
         <div className="actions-row full-width">
-          <button type="submit" className="btn primary" disabled={submitting || !doctorId}>
-            {submitting ? "Booking..." : `Confirm Booking (₹${estimatedFee})`}
+          <button
+            type="submit"
+            className="btn primary"
+            disabled={submitting || loadingDoctors || !doctorId}
+          >
+            {submitting ? "Booking..." : `Confirm Booking (₹${payableFee})`}
           </button>
         </div>
       </form>

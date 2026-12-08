@@ -117,3 +117,40 @@ The MediSlot Express API is implemented at **Richardson Maturity Model Level 2**
 4. Log out and sign in as the seeded doctor (`dr.sharma@medislot.com` / `Doctor@123`):
    - The `Suspense` fallback (`Loading Doctor Panel...`) appears briefly while the browser fetches the separate `DoctorPanel-*.js` chunk over Slow 3G.
    - Once downloaded, `DoctorPanel` renders the doctor's appointment queue.
+
+## Caching (`node-cache`) & Async Event-Driven Reminders (Task 5)
+
+### `GET /api/v1/doctors` Cache Measurements (60s TTL)
+
+Measured against local MongoDB (`127.0.0.1:27017`) with `X-Cache: MISS` / `X-Cache: HIT` response headers and automatic invalidation (`flushAll()`) on `PATCH /api/v1/doctors/:id`:
+
+| Run | `X-Cache: MISS` (ms) | `X-Cache: HIT` (ms) |
+| :--- | :--- | :--- |
+| Run 1 | `9.85` | `2.26` |
+| Run 2 | `4.53` | `2.06` |
+| Run 3 | `3.70` | `1.96` |
+| **Average** | **`6.03 ms`** | **`2.09 ms`** |
+
+### Non-Blocking SMS Reminder (`EventEmitter`) Log Evidence
+
+`POST /api/v1/appointments` emits `appointment-booked` via `backend/src/events/appointmentEvents.js` and returns `201 Created` immediately without awaiting the 2-second SMS simulation in `backend/src/events/reminderListener.js`:
+
+```text
+[SMS Reminder] START 2026-12-08T09:21:08.835Z - Sending SMS for MS-20261215-FDF9F9
+[2026-12-08T09:21:08.836Z] POST /api/v1/appointments 201 - 5ms
+[SMS Reminder] DONE  2026-12-08T09:21:10.847Z - SMS sent for MS-20261215-FDF9F9
+```
+
+### Scaling to 3 Backend Instances
+
+When scaling MediSlot horizontally to 3 backend instances behind a load balancer, in-memory `node-cache` and in-process `EventEmitter` are no longer shared across instances. Replace `node-cache` with a centralized **Redis** cache so all 3 instances share cached doctor lists and invalidations consistently. Replace `EventEmitter` with a durable **message broker** (such as RabbitMQ, Kafka, or BullMQ) so SMS reminder jobs are queued, load-balanced across workers, and retried on failure. Finally, rely on **atomic booking protection**—MongoDB's unique partial index on `{ doctor, date, timeSlot }` (and atomic conditional writes/transactions)—to prevent concurrent requests on different instances from double-booking the same slot.
+
+## Task 1 — React Frontend Architecture (`frontend/`)
+
+- **Auth Context (`frontend/src/context/AuthContext.jsx`)**: Manages `user`, `token`, `role`, `isAuthenticated`, `login()`, and `logout()` with `localStorage` persistence.
+- **Routing (`frontend/src/App.jsx`, `react-router-dom`)**:
+  - `/login` → `LoginPage` (Login & Patient Registration)
+  - `/book` → `BookAppointmentPage` (Protected; controlled form, all 8 clinic time slots `09:00`–`16:00`, live payable fee calculation with 80% rounded video fee)
+  - `/appointments` → `MyAppointmentsPage` (Protected; `AppointmentCard` with formatted UTC date, status badges, `VIDEO` tag, conditional Cancel button, combined filters)
+  - `/doctor` → `DoctorPanel` (Protected, `doctor` role only, lazy-loaded with `React.lazy` and `Suspense`)
+- **Navigation & Guards**: `NavBar` and `ProtectedRoute` in `frontend/src/components/`.
