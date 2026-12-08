@@ -61,6 +61,10 @@ export async function seedDatabase() {
       { $setOnInsert: docData },
       { upsert: true, returnDocument: "after", runValidators: true }
     );
+    if (doctor.availableSlots.length < ALLOWED_TIME_SLOTS.length) {
+      doctor.availableSlots = ALLOWED_TIME_SLOTS;
+      await doctor.save();
+    }
     seededDoctors.push(doctor);
 
     await User.findOneAndUpdate(
