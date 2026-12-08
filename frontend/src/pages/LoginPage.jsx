@@ -83,7 +83,7 @@ export default function LoginPage() {
       {sessionMessage && <div className="alert error">{sessionMessage}</div>}
       {error && <div className="alert error">{error}</div>}
 
-      <form onSubmit={handleSubmit} className="form-grid">
+      <form onSubmit={handleSubmit} className="form-stack">
         {mode === "register" && (
           <>
             <label className="field">
