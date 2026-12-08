@@ -1,19 +1,18 @@
 import { Router } from "express";
-import crypto from "node:crypto";
 import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
 import { JWT_EXPIRES_IN, JWT_SECRET } from "../config/jwt.js";
-import { sanitizeUser, users } from "../data/store.js";
+import User from "../models/User.js";
 
 const router = Router();
 
 function signUserToken(user) {
   const payload = {
-    id: user.id,
+    id: String(user._id),
     email: user.email,
     name: user.name,
     role: user.role,
-    ...(user.doctorId ? { doctorId: user.doctorId } : {}),
+    ...(user.doctorId ? { doctorId: String(user.doctorId) } : {}),
   };
 
   return jwt.sign(payload, JWT_SECRET, { expiresIn: JWT_EXPIRES_IN });
@@ -21,44 +20,36 @@ function signUserToken(user) {
 
 router.post("/register", async (req, res, next) => {
   try {
-    const { name, email, password } = req.body || {};
-
-    if (!name || typeof name !== "string" || !name.trim()) {
-      return res.status(400).json({ error: "name is required" });
-    }
-
-    if (!email || typeof email !== "string" || !email.includes("@")) {
-      return res.status(400).json({ error: "A valid email is required" });
-    }
+    const { name, email, password, phone } = req.body || {};
 
     if (!password || typeof password !== "string" || password.length < 6) {
       return res.status(400).json({ error: "password must be at least 6 characters" });
     }
 
-    const normalizedEmail = email.trim().toLowerCase();
-    const existing = users.find((u) => u.email === normalizedEmail);
-    if (existing) {
-      return res.status(409).json({ error: "An account with this email already exists" });
+    const normalizedEmail = typeof email === "string" ? email.trim().toLowerCase() : "";
+    if (normalizedEmail) {
+      const existing = await User.findOne({ email: normalizedEmail });
+      if (existing) {
+        return res.status(409).json({ error: "An account with this email already exists" });
+      }
     }
 
     const passwordHash = await bcrypt.hash(password, 10);
 
     // Registration must always create patient accounts regardless of request body.
-    const newUser = {
-      id: `usr-${crypto.randomUUID()}`,
-      name: name.trim(),
+    const newUser = await User.create({
+      name,
       email: normalizedEmail,
+      ...(phone !== undefined ? { phone } : {}),
       passwordHash,
       role: "patient",
-      createdAt: new Date().toISOString(),
-    };
+    });
 
-    users.push(newUser);
     const token = signUserToken(newUser);
 
     return res.status(201).json({
       token,
-      user: sanitizeUser(newUser),
+      user: newUser.toSafeJSON(),
     });
   } catch (err) {
     return next(err);
@@ -74,7 +65,7 @@ router.post("/login", async (req, res, next) => {
     }
 
     const normalizedEmail = email.trim().toLowerCase();
-    const user = users.find((u) => u.email === normalizedEmail);
+    const user = await User.findOne({ email: normalizedEmail });
     if (!user) {
       return res.status(401).json({ error: "Invalid email or password" });
     }
@@ -88,7 +79,7 @@ router.post("/login", async (req, res, next) => {
 
     return res.status(200).json({
       token,
-      user: sanitizeUser(user),
+      user: user.toSafeJSON(),
     });
   } catch (err) {
     return next(err);

@@ -23,15 +23,29 @@ Full-stack project for **MediSlot**, built with a React + Vite frontend and an E
 
 ## Getting Started
 
-### 1. Environment Setup
+### 1. Local MongoDB Community Server & MongoDB Compass
 
-Copy `.env.example` to `.env` in `backend/` as needed:
+1. Ensure **MongoDB Community Server** is installed and running locally on `127.0.0.1:27017` (Windows Service: `MongoDB`).
+2. Open **MongoDB Compass** and connect using:
+   ```text
+   mongodb://127.0.0.1:27017/medislot
+   ```
+3. After starting the backend (`npm run dev`), refresh Compass to view the `medislot` database and its `users`, `doctors`, and `appointments` collections (including seeded doctors and indexes).
+
+### 2. Environment Setup
+
+Copy `.env.example` to `.env` in `backend/`:
 
 ```bash
 cp .env.example backend/.env
 ```
 
-### 2. Backend (Express)
+Default local connection string in `.env.example`:
+```env
+MONGO_URI=mongodb://127.0.0.1:27017/medislot
+```
+
+### 3. Backend (Express + Mongoose)
 
 ```bash
 cd backend
@@ -39,14 +53,14 @@ npm install
 npm run dev
 ```
 
-Run backend API tests:
+Run backend API tests (uses `mongodb://127.0.0.1:27017/medislot_test`):
 
 ```bash
 cd backend
 npm test
 ```
 
-### 3. Frontend (React + Vite)
+### 4. Frontend (React + Vite)
 
 ```bash
 cd frontend
