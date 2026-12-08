@@ -16,17 +16,24 @@ app.use(
 app.use(express.json());
 app.use(requestLogger);
 
-app.get("/api/health", (req, res) => {
+const healthHandler = (req, res) => {
   res.status(200).json({
     status: "ok",
     service: "medislot-backend",
     timestamp: new Date().toISOString(),
   });
-});
+};
+
+app.get("/api/health", healthHandler);
+app.get("/api/v1/health", healthHandler);
 
 app.use("/api/auth", authRoutes);
 app.use("/api/doctors", doctorRoutes);
 app.use("/api/appointments", appointmentRoutes);
+
+app.use("/api/v1/auth", authRoutes);
+app.use("/api/v1/doctors", doctorRoutes);
+app.use("/api/v1/appointments", appointmentRoutes);
 
 app.use(notFoundHandler);
 app.use(errorHandler);

@@ -1,63 +1,146 @@
-import { useEffect, useState } from "react";
+import { Suspense, lazy, useCallback, useEffect, useState } from "react";
+import { apiRequest } from "./api/client.js";
+import AuthForm from "./components/AuthForm.jsx";
+import BookAppointment from "./components/BookAppointment.jsx";
+import MyAppointments from "./components/MyAppointments.jsx";
+
+const DoctorPanel = lazy(() => import("./components/DoctorPanel.jsx"));
+
+const TOKEN_KEY = "medislot_token";
+const USER_KEY = "medislot_user";
+
+function loadStoredUser() {
+  try {
+    const raw = localStorage.getItem(USER_KEY);
+    return raw ? JSON.parse(raw) : null;
+  } catch {
+    return null;
+  }
+}
 
 export default function App() {
-  const [health, setHealth] = useState({ state: "checking", detail: "Checking backend..." });
+  const [health, setHealth] = useState({ state: "checking", detail: "Checking API..." });
+  const [token, setToken] = useState(() => localStorage.getItem(TOKEN_KEY) || "");
+  const [user, setUser] = useState(() => loadStoredUser());
+  const [activeTab, setActiveTab] = useState(() =>
+    loadStoredUser()?.role === "doctor" ? "doctor" : "appointments"
+  );
+  const [sessionMessage, setSessionMessage] = useState("");
+  const [refreshTrigger, setRefreshTrigger] = useState(0);
 
   useEffect(() => {
-    const apiBase = import.meta.env.VITE_API_URL || "";
-    fetch(`${apiBase}/api/health`)
-      .then((res) => {
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        return res.json();
-      })
+    apiRequest("/api/v1/health")
       .then((data) => {
-        setHealth({
-          state: "ok",
-          detail: `API ${data.status} (${data.service})`,
-        });
+        setHealth({ state: "ok", detail: `API ${data.status}` });
       })
       .catch(() => {
-        setHealth({
-          state: "err",
-          detail: "Backend not reachable (start backend on port 5000)",
-        });
+        setHealth({ state: "err", detail: "API offline" });
       });
   }, []);
+
+  const handleLogout = useCallback((message = "") => {
+    localStorage.removeItem(TOKEN_KEY);
+    localStorage.removeItem(USER_KEY);
+    setToken("");
+    setUser(null);
+    setSessionMessage(message);
+  }, []);
+
+  function handleAuthSuccess(nextToken, nextUser) {
+    localStorage.setItem(TOKEN_KEY, nextToken);
+    localStorage.setItem(USER_KEY, JSON.stringify(nextUser));
+    setToken(nextToken);
+    setUser(nextUser);
+    setSessionMessage("");
+    setActiveTab(nextUser.role === "doctor" ? "doctor" : "appointments");
+  }
 
   return (
     <div className="page">
       <header className="header">
-        <div className="brand">MediSlot</div>
-        <span className="badge">ITUE301 Set B</span>
-      </header>
+        <div className="brand-group">
+          <div className="brand">MediSlot</div>
+          <span className="badge">ITUE301 Set B</span>
+        </div>
 
-      <main className="main">
-        <section className="hero">
-          <h1>Welcome to MediSlot</h1>
-          <p>
-            Medical appointment and clinic slot management platform. Initial React + Vite
-            frontend and Express backend setup is ready for feature development.
-          </p>
-          <div className="status-card">
+        <div className="header-actions">
+          <div className="status-pill-mini">
             <span className={`dot ${health.state === "ok" ? "ok" : health.state === "err" ? "err" : ""}`} />
             <span>{health.detail}</span>
           </div>
-        </section>
 
-        <section className="grid">
-          <div className="card">
-            <h2>Doctor Schedules</h2>
-            <p>Manage clinic availability, consultation hours, and slot durations.</p>
-          </div>
-          <div className="card">
-            <h2>Patient Booking</h2>
-            <p>Browse available slots and book appointments without double-booking.</p>
-          </div>
-          <div className="card">
-            <h2>API Health</h2>
-            <p>Express backend exposes GET /api/health for service monitoring.</p>
-          </div>
-        </section>
+          {user && (
+            <>
+              <span className="muted">
+                {user.name} ({user.role})
+              </span>
+              <button type="button" className="btn secondary" onClick={() => handleLogout("")}>
+                Logout
+              </button>
+            </>
+          )}
+        </div>
+      </header>
+
+      <main className="main">
+        {!token || !user ? (
+          <AuthForm onAuthSuccess={handleAuthSuccess} sessionMessage={sessionMessage} />
+        ) : (
+          <>
+            <nav className="nav-tabs">
+              {user.role === "patient" && (
+                <>
+                  <button
+                    type="button"
+                    className={`tab ${activeTab === "appointments" ? "active" : ""}`}
+                    onClick={() => setActiveTab("appointments")}
+                  >
+                    My Appointments
+                  </button>
+                  <button
+                    type="button"
+                    className={`tab ${activeTab === "book" ? "active" : ""}`}
+                    onClick={() => setActiveTab("book")}
+                  >
+                    Book Appointment
+                  </button>
+                </>
+              )}
+
+              {user.role === "doctor" && (
+                <button
+                  type="button"
+                  className={`tab ${activeTab === "doctor" ? "active" : ""}`}
+                  onClick={() => setActiveTab("doctor")}
+                >
+                  Doctor Panel
+                </button>
+              )}
+            </nav>
+
+            {activeTab === "appointments" && user.role === "patient" && (
+              <MyAppointments
+                token={token}
+                onUnauthorized={handleLogout}
+                refreshTrigger={refreshTrigger}
+              />
+            )}
+
+            {activeTab === "book" && user.role === "patient" && (
+              <BookAppointment
+                token={token}
+                onUnauthorized={handleLogout}
+                onBooked={() => setRefreshTrigger((n) => n + 1)}
+              />
+            )}
+
+            {activeTab === "doctor" && user.role === "doctor" && (
+              <Suspense fallback={<div className="alert info">Loading Doctor Panel...</div>}>
+                <DoctorPanel token={token} user={user} onUnauthorized={handleLogout} />
+              </Suspense>
+            )}
+          </>
+        )}
       </main>
     </div>
   );

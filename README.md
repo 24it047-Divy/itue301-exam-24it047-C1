@@ -97,3 +97,23 @@ The MediSlot Express API is implemented at **Richardson Maturity Model Level 2**
 - **Level 1 (Resources) — Achieved:** Endpoints are organized around distinct domain resources (`/api/auth`, `/api/doctors`, `/api/doctors/:id`, `/api/appointments`, `/api/appointments/my`, `/api/appointments/:id/cancel`, `/api/appointments/:id/status`).
 - **Level 2 (HTTP Verbs & Status Codes) — Achieved:** Operations use semantically appropriate HTTP methods (`GET` for safe reads, `POST` for resource creation and auth actions, `PATCH` for partial state/profile updates) and standard HTTP status codes (`200`, `201`, `400`, `401`, `403`, `404`, `409`, `500`).
 - **Level 3 (Hypermedia Controls / HATEOAS) — Not Implemented:** Responses return clean JSON payloads without hypermedia `_links` for state-driven navigation. Adding HATEOAS links to appointment and doctor responses would advance the API to Level 3.
+
+## Frontend Build & Lazy Loading (`React.lazy` + `Suspense`)
+
+`DoctorPanel` is code-split using `React.lazy` and `Suspense` in `frontend/src/App.jsx` so patients never download doctor-only code, and only users with `role === "doctor"` can access it.
+
+### Production Build Size Comparison (`vite build`)
+
+| Build Stage | Main JS Bundle | Separate `DoctorPanel` Chunk | Total JS |
+| :--- | :--- | :--- | :--- |
+| **Before `React.lazy`** (static import) | `dist/assets/index-BJceVBDx.js` — `239.22 kB` (`73.65 kB` gzip) | None (bundled in main) | `239.22 kB` |
+| **After `React.lazy`** (`Suspense`) | `dist/assets/index-CVlEryri.js` — `237.61 kB` (`73.73 kB` gzip) | `dist/assets/DoctorPanel-DV5Po4Fr.js` — `3.00 kB` (`1.21 kB` gzip) | `240.61 kB` |
+
+### Verifying Separate Chunk & Slow 3G in Chrome DevTools
+
+1. Start backend (`cd backend && npm.cmd run dev`) and frontend (`cd frontend && npm.cmd run dev` or `npm.cmd run preview`).
+2. Open Chrome DevTools (`F12`) → **Network** tab → filter by **JS** → set throttling to **Slow 3G**.
+3. Log in as a patient: notice `DoctorPanel-*.js` is **not** requested.
+4. Log out and sign in as the seeded doctor (`dr.sharma@medislot.com` / `Doctor@123`):
+   - The `Suspense` fallback (`Loading Doctor Panel...`) appears briefly while the browser fetches the separate `DoctorPanel-*.js` chunk over Slow 3G.
+   - Once downloaded, `DoctorPanel` renders the doctor's appointment queue.
